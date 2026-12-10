@@ -228,7 +228,7 @@ The workflow has been reported as unreliable, and its overall status may not mak
 
 For an un-partitioned table that uses the Write-Audit-Publish mechanism (`wap_tables`), the S3 location changes with each deployment. If the registration or permissions workflows are blocked, the table metadata and permissions may refer to different locations.
 
-Compare the table's `s3_path` in the Glue catalog records for the relevant accounts. A difference in the paths can help identify a mismatch following a deployment.
+Compare the table's `StorageDescriptor.Location` (shown as **Location** in the AWS Glue console) in the `analytical-platform-data-production` and `analytical-platform-compute-production` accounts. A difference in the paths can help identify a mismatch following a deployment.
 
 ### References
 
