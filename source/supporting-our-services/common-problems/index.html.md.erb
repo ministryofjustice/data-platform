@@ -21,6 +21,7 @@ review_in: 12 months
 - [Kernel not connecting in Jupyterlab](#kernel-not-connecting-in-jupyterlab)
 - [Granting access to QuickSuite Resources](#granting-access-to-quicksuite-resources)
 - [UV sync and clear cache to enable .trivyignore file to be applied](#uv-sync-and-clear-cache-to-enable-trivyignore-file-to-be-applied)
+- [Quicksight missing data](#quicksight-missing-data)
 - [CaDeT deployed tables visible in Athena but not in QuickSight](#cadet-deployed-tables-visible-in-athena-but-not-in-quicksight)
 - [Creating a new Webapp via Control Panel](#creating-a-new-webapp-via-control-panel)
 - [VSCode failing to start](#vscode-failing-to-start)
@@ -189,7 +190,52 @@ A user may ask to be granted to certain QuickSuite resources. This could be beca
 
 This issue occurs when an analytical-platform-airflow-base-python user added a CVE to their trivyignore file, but it was not picked up by subsequent runs of the scan-container workflow (which uses the [shared-scan-container workflow](https://github.com/ministryofjustice/analytical-platform-airflow-github-actions/blob/main/.github/workflows/shared-scan-container.yml)). They were also using uv and had a uv.lock file.
 
-### CaDeT deployed tables visible in Athena but not in QuickSight
+## Quicksight missing data
+
+Use this section to help with various issues in QuickSight where the user is not able to access the data they expect.
+
+### Check the user's access
+
+First, check whether the user can access the table in Athena in the `analytical-platform-data-production` account.
+
+- If they cannot, their project permissions may have expired. Ask them to update their project; access should then resolve through the normal permissions process.
+- If they can, continue by checking the table metadata and registration workflows.
+
+### Check the table and its partitions
+
+In the `analytical-platform-data-production` account, check the table in AWS Glue and confirm whether it has partitions.
+
+If a table has become partitioned since it was last used, QuickSight may still list the table but return no data for queries, making it appear empty. A partition update can also introduce a new unique identifier that does not match the identifier QuickSight has for the table. Check the partitions in Glue when this happens
+
+### Check table registration
+
+CaDeT table metadata must be registered in the `analytical-platform-compute-production` account. Check the [batch register tables in APC workflow](https://github.com/moj-analytical-services/create-a-derived-table/actions/workflows/batch-register-table-apc.yml) in the `create-a-derived-table` repository. This batch process registers databases and tables using metadata from CaDeT deployments. The older per-deployment registration workflow is not the main workflow to check.
+
+### Check user permissions
+
+The [Terraform Plan and Apply workflow](https://github.com/moj-analytical-services/data-engineering-database-access/actions/workflows/terraform-deploy.yaml) in the `data-engineering-database-access` (DEDA) repository applies user permissions for data access.
+
+Review the individual steps in the workflow:
+
+- `01-permissions-configuration` builds the state used by the later steps. A failure here is blocking: later steps may use stale data.
+- Steps `02` to `05` try to apply permissions to S3 paths, Lake Formation domains, databases and tables. These permissions are inferred from the S3 paths a user can access.
+
+Steps `02` to `05` can fail if an inferred S3 path does not exist or is not yet populated with production data. These failures are independent for each user and may affect only invalid permissions, rather than all access. Check the failed step and the affected user before treating the workflow as a general permissions failure.
+
+The workflow has been reported as unreliable, and its overall status may not make individual step failures clear. Inspect the step results, particularly `01-permissions-configuration`. Timeout-related state-lock cleanup has been added, but a state lock may still appear in a run.
+
+### Check Write-Audit-Publish table locations
+
+For an un-partitioned table that uses the Write-Audit-Publish mechanism (`wap_tables`), the S3 location changes with each deployment. If the registration or permissions workflows are blocked, the table metadata and permissions may refer to different locations.
+
+Compare the table's `StorageDescriptor.Location` (shown as **Location** in the AWS Glue console) in the `analytical-platform-data-production` and `analytical-platform-compute-production` accounts. A difference in the paths can help identify a mismatch following a deployment.
+
+### References
+
+- [Batch register tables in APC workflow](https://github.com/moj-analytical-services/create-a-derived-table/actions/workflows/batch-register-table-apc.yml)
+- [Terraform Plan and Apply workflow](https://github.com/moj-analytical-services/data-engineering-database-access/actions/workflows/terraform-deploy.yaml)
+
+## CaDeT deployed tables visible in Athena but not in QuickSight
 
 These two workflows must complete successfully for the user to view new CaDeT tables in QuickSight:
 
